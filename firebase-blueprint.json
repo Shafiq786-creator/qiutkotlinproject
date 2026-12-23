@@ -1,0 +1,292 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and access role reference.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "OPERATIONS_ADMIN", "FINANCE_ADMIN", "FARMER"] },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "PENDING", "DEACTIVATED"] },
+        "preferredLanguage": { "type": "string", "enum": ["en", "ur"] },
+        "farmerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "email", "displayName", "role", "accountStatus", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-trusted administrator role record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "OPERATIONS_ADMIN", "FINANCE_ADMIN"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Farmer": {
+      "title": "Farmer",
+      "description": "Registered farmer profile managed by administrators.",
+      "type": "object",
+      "properties": {
+        "farmerCode": { "type": "string" },
+        "farmerUid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "fatherName": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "village": { "type": "string" },
+        "address": { "type": "string" },
+        "category": { "type": "string", "enum": ["LANDOWNER", "TENANT", "BOTH"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "participationStatus": { "type": "string", "enum": ["PARTICIPATING", "NON_PARTICIPATING", "PENDING"] },
+        "verificationStatus": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"] },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["farmerCode", "farmerUid", "fullName", "fatherName", "phone", "village", "address", "category", "status", "participationStatus", "verificationStatus", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "LandParcel": {
+      "title": "LandParcel",
+      "description": "Agricultural land parcel supporting ownership and tenancy.",
+      "type": "object",
+      "properties": {
+        "landCode": { "type": "string" },
+        "farmerId": { "type": "string" },
+        "farmerUid": { "type": "string" },
+        "village": { "type": "string" },
+        "description": { "type": "string" },
+        "areaValue": { "type": "number" },
+        "areaUnit": { "type": "string", "enum": ["ACRE", "KANAL", "MARLA"] },
+        "landownerName": { "type": "string" },
+        "cultivatorName": { "type": "string" },
+        "ownershipType": { "type": "string", "enum": ["OWNED", "RENTED", "SHARED"] },
+        "cropOwnershipArrangement": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"] },
+        "verifiedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["landCode", "farmerId", "farmerUid", "village", "description", "areaValue", "areaUnit", "landownerName", "cultivatorName", "ownershipType", "cropOwnershipArrangement", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "ParticipationAgreement": {
+      "title": "ParticipationAgreement",
+      "description": "Immutable versioned participation agreement.",
+      "type": "object",
+      "properties": {
+        "farmerId": { "type": "string" },
+        "farmerUid": { "type": "string" },
+        "version": { "type": "integer" },
+        "contentSnapshot": { "type": "string" },
+        "status": { "type": "string", "enum": ["ISSUED", "ACCEPTED", "CANCELLED"] },
+        "issuedByUid": { "type": "string" },
+        "acceptedByUid": { "type": "string" },
+        "acceptedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["farmerId", "farmerUid", "version", "contentSnapshot", "status", "issuedByUid", "createdAt", "updatedAt"]
+    },
+    "TubeWell": {
+      "title": "TubeWell",
+      "description": "Solar-powered agricultural tube well and commercial rate settings.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "village": { "type": "string" },
+        "solarCapacityKw": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "MAINTENANCE", "OFFLINE"] },
+        "commercialRateMinorPerHour": { "type": "integer" },
+        "currency": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "village", "solarCapacityKw", "status", "commercialRateMinorPerHour", "currency", "createdAt", "updatedAt"]
+    },
+    "IrrigationRequest": {
+      "title": "IrrigationRequest",
+      "description": "Land and crop specific irrigation request and schedule.",
+      "type": "object",
+      "properties": {
+        "farmerId": { "type": "string" },
+        "farmerUid": { "type": "string" },
+        "landId": { "type": "string" },
+        "cropId": { "type": "string" },
+        "tubeWellId": { "type": "string" },
+        "serviceType": { "type": "string", "enum": ["FREE_PARTICIPANT", "COMMERCIAL"] },
+        "status": { "type": "string", "enum": ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] },
+        "requestedMinutes": { "type": "integer" },
+        "actualMinutes": { "type": "integer" },
+        "operatorName": { "type": "string" },
+        "scheduledSlot": { "type": "string" },
+        "feeMinor": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["farmerId", "farmerUid", "landId", "cropId", "tubeWellId", "serviceType", "status", "requestedMinutes", "actualMinutes", "feeMinor", "createdAt", "updatedAt"]
+    },
+    "CropRecord": {
+      "title": "CropRecord",
+      "description": "Crop record linked to land parcel and agricultural season.",
+      "type": "object",
+      "properties": {
+        "farmerId": { "type": "string" },
+        "farmerUid": { "type": "string" },
+        "landId": { "type": "string" },
+        "seasonName": { "type": "string" },
+        "seasonType": { "type": "string", "enum": ["RABI", "KHARIF", "CUSTOM"] },
+        "cropName": { "type": "string" },
+        "cultivatedArea": { "type": "number" },
+        "areaUnit": { "type": "string", "enum": ["ACRE", "KANAL", "MARLA"] },
+        "status": { "type": "string", "enum": ["SOWN", "GROWING", "HARVESTED", "CLOSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["farmerId", "farmerUid", "landId", "seasonName", "seasonType", "cropName", "cultivatedArea", "areaUnit", "status", "createdAt", "updatedAt"]
+    },
+    "HarvestRecord": {
+      "title": "HarvestRecord",
+      "description": "Staged harvest production entry.",
+      "type": "object",
+      "properties": {
+        "farmerId": { "type": "string" },
+        "farmerUid": { "type": "string" },
+        "cropId": { "type": "string" },
+        "cropName": { "type": "string" },
+        "quantityDecimal": { "type": "string" },
+        "unit": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"] },
+        "verifiedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["farmerId", "farmerUid", "cropId", "cropName", "quantityDecimal", "unit", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "UshrPolicy": {
+      "title": "UshrPolicy",
+      "description": "Shariah-approved configurable Ushr policy version.",
+      "type": "object",
+      "properties": {
+        "version": { "type": "integer" },
+        "policyName": { "type": "string" },
+        "cropName": { "type": "string" },
+        "irrigationClass": { "type": "string", "enum": ["NATURAL_RAIN", "ARTIFICIAL_SOLAR", "MIXED", "EXEMPT"] },
+        "rateBps": { "type": "integer" },
+        "approvedByMufti": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["version", "policyName", "cropName", "irrigationClass", "rateBps", "approvedByMufti", "active", "createdAt", "updatedAt"]
+    },
+    "UshrAssessment": {
+      "title": "UshrAssessment",
+      "description": "Harvest Ushr assessment linked to approved policy version.",
+      "type": "object",
+      "properties": {
+        "farmerId": { "type": "string" },
+        "farmerUid": { "type": "string" },
+        "harvestId": { "type": "string" },
+        "cropName": { "type": "string" },
+        "totalProductionDecimal": { "type": "string" },
+        "unit": { "type": "string" },
+        "policyId": { "type": "string" },
+        "policyVersion": { "type": "integer" },
+        "rateBps": { "type": "integer" },
+        "assessedQuantityDecimal": { "type": "string" },
+        "collectedQuantityDecimal": { "type": "string" },
+        "status": { "type": "string", "enum": ["DRAFT", "PENDING_APPROVAL", "APPROVED", "PARTIALLY_COLLECTED", "SETTLED", "DISPUTED", "REVERSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["farmerId", "farmerUid", "harvestId", "cropName", "totalProductionDecimal", "unit", "policyId", "policyVersion", "rateBps", "assessedQuantityDecimal", "collectedQuantityDecimal", "status", "createdAt", "updatedAt"]
+    },
+    "Receipt": {
+      "title": "Receipt",
+      "description": "Immutable verifiable receipt for cash, produce, or irrigation.",
+      "type": "object",
+      "properties": {
+        "receiptNumber": { "type": "string" },
+        "receiptType": { "type": "string", "enum": ["PARTICIPATION_AUTH", "USHR_CASH", "USHR_PRODUCE", "COMMERCIAL_IRRIGATION"] },
+        "farmerId": { "type": "string" },
+        "farmerUid": { "type": "string" },
+        "farmerName": { "type": "string" },
+        "amountMinor": { "type": "integer" },
+        "currency": { "type": "string" },
+        "produceQuantityDecimal": { "type": "string" },
+        "produceUnit": { "type": "string" },
+        "qrVerificationCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["ISSUED", "REVERSED"] },
+        "issuedByUid": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptNumber", "receiptType", "farmerId", "farmerUid", "farmerName", "amountMinor", "currency", "qrVerificationCode", "status", "issuedByUid", "idempotencyKey", "createdAt", "updatedAt"]
+    },
+    "InventoryMovement": {
+      "title": "InventoryMovement",
+      "description": "Traceable agricultural produce stock movement.",
+      "type": "object",
+      "properties": {
+        "facilityName": { "type": "string" },
+        "cropName": { "type": "string" },
+        "lotCode": { "type": "string" },
+        "grade": { "type": "string" },
+        "movementType": { "type": "string", "enum": ["RECEIVE", "TRANSFER", "SALE", "DISTRIBUTION", "SPOILAGE", "ADJUSTMENT"] },
+        "quantityDeltaDecimal": { "type": "string" },
+        "unit": { "type": "string" },
+        "receiptNumber": { "type": "string" },
+        "recordedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["facilityName", "cropName", "lotCode", "grade", "movementType", "quantityDeltaDecimal", "unit", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "FinancialTransaction": {
+      "title": "FinancialTransaction",
+      "description": "Double-entry ledger transaction in integer minor units.",
+      "type": "object",
+      "properties": {
+        "debitAccount": { "type": "string" },
+        "creditAccount": { "type": "string" },
+        "fundCategory": { "type": "string", "enum": ["USHR_CASH", "PRODUCE_SALE", "COMMERCIAL_IRRIGATION", "UNRESTRICTED_DONATION", "MADRASA_EXPENSE", "TUBEWELL_MAINTENANCE", "ADMIN_EXPENSE"] },
+        "restricted": { "type": "boolean" },
+        "amountMinor": { "type": "integer" },
+        "currency": { "type": "string" },
+        "description": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "recordedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["debitAccount", "creditAccount", "fundCategory", "restricted", "amountMinor", "currency", "description", "idempotencyKey", "recordedByUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User profiles and role references" },
+    "/admins/{adminUid}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Authoritative admin role records" },
+    "/farmers/{farmerId}": { "schema": { "$ref": "#/entities/Farmer" }, "description": "Farmer profiles" },
+    "/land_parcels/{landId}": { "schema": { "$ref": "#/entities/LandParcel" }, "description": "Agricultural land parcels" },
+    "/participation_agreements/{agreementId}": { "schema": { "$ref": "#/entities/ParticipationAgreement" }, "description": "Immutable participation agreements" },
+    "/tube_wells/{tubeWellId}": { "schema": { "$ref": "#/entities/TubeWell" }, "description": "Solar tube wells and commercial rates" },
+    "/irrigation_requests/{requestId}": { "schema": { "$ref": "#/entities/IrrigationRequest" }, "description": "Irrigation requests and schedules" },
+    "/crop_records/{cropId}": { "schema": { "$ref": "#/entities/CropRecord" }, "description": "Crop records by season and parcel" },
+    "/harvest_records/{harvestId}": { "schema": { "$ref": "#/entities/HarvestRecord" }, "description": "Staged harvest records" },
+    "/ushr_policies/{policyId}": { "schema": { "$ref": "#/entities/UshrPolicy" }, "description": "Approved Shariah Ushr policy versions" },
+    "/ushr_assessments/{assessmentId}": { "schema": { "$ref": "#/entities/UshrAssessment" }, "description": "Harvest Ushr assessments" },
+    "/receipts/{receiptId}": { "schema": { "$ref": "#/entities/Receipt" }, "description": "Immutable verifiable receipts" },
+    "/inventory_movements/{movementId}": { "schema": { "$ref": "#/entities/InventoryMovement" }, "description": "Traceable inventory movements" },
+    "/financial_transactions/{entryId}": { "schema": { "$ref": "#/entities/FinancialTransaction" }, "description": "Double-entry ledger transactions" }
+  }
+}

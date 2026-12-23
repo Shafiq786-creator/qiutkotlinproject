@@ -1,0 +1,590 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'sandilason786@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedSuperAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() ||
+             (isSignedIn() &&
+              exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+              get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'SUPER_ADMIN');
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserProfile(data) {
+      return isStr(data.userId, 1, 128) &&
+             isStr(data.email, 3, 200) &&
+             isStr(data.displayName, 1, 120) &&
+             (!('phone' in data) || isStr(data.phone, 0, 30)) &&
+             data.role in ['SUPER_ADMIN', 'OPERATIONS_ADMIN', 'FINANCE_ADMIN', 'FARMER'] &&
+             data.accountStatus in ['ACTIVE', 'PENDING', 'DEACTIVATED'] &&
+             data.preferredLanguage in ['en', 'ur'] &&
+             (!('farmerId' in data) || isStr(data.farmerId, 0, 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminRecord(data) {
+      return isStr(data.userId, 1, 128) &&
+             isStr(data.email, 3, 200) &&
+             data.role in ['SUPER_ADMIN', 'OPERATIONS_ADMIN', 'FINANCE_ADMIN'] &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFarmer(data) {
+      return isStr(data.farmerCode, 2, 40) &&
+             isStr(data.farmerUid, 0, 128) &&
+             isStr(data.fullName, 2, 120) &&
+             isStr(data.fatherName, 1, 120) &&
+             isStr(data.phone, 5, 30) &&
+             (!('email' in data) || isStr(data.email, 0, 200)) &&
+             isStr(data.village, 1, 120) &&
+             isStr(data.address, 1, 300) &&
+             data.category in ['LANDOWNER', 'TENANT', 'BOTH'] &&
+             data.status in ['ACTIVE', 'INACTIVE'] &&
+             data.participationStatus in ['PARTICIPATING', 'NON_PARTICIPATING', 'PENDING'] &&
+             data.verificationStatus in ['PENDING', 'VERIFIED', 'REJECTED'] &&
+             isStr(data.createdByUid, 1, 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLandParcel(data) {
+      return isStr(data.landCode, 2, 40) &&
+             isStr(data.farmerId, 1, 128) &&
+             isStr(data.farmerUid, 0, 128) &&
+             isStr(data.village, 1, 120) &&
+             isStr(data.description, 1, 300) &&
+             data.areaValue is number && data.areaValue > 0 && data.areaValue <= 100000 &&
+             data.areaUnit in ['ACRE', 'KANAL', 'MARLA'] &&
+             isStr(data.landownerName, 1, 120) &&
+             isStr(data.cultivatorName, 1, 120) &&
+             data.ownershipType in ['OWNED', 'RENTED', 'SHARED'] &&
+             isStr(data.cropOwnershipArrangement, 1, 200) &&
+             data.verificationStatus in ['PENDING', 'VERIFIED', 'REJECTED'] &&
+             (!('verifiedByUid' in data) || isStr(data.verifiedByUid, 0, 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidParticipationAgreement(data) {
+      return isStr(data.farmerId, 1, 128) &&
+             isStr(data.farmerUid, 0, 128) &&
+             data.version is int && data.version >= 1 && data.version <= 1000 &&
+             isStr(data.contentSnapshot, 10, 5000) &&
+             data.status in ['ISSUED', 'ACCEPTED', 'CANCELLED'] &&
+             isStr(data.issuedByUid, 1, 128) &&
+             (!('acceptedByUid' in data) || isStr(data.acceptedByUid, 0, 128)) &&
+             (!('acceptedAt' in data) || isValidTimestamp(data.acceptedAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTubeWell(data) {
+      return isStr(data.name, 2, 120) &&
+             isStr(data.village, 1, 120) &&
+             data.solarCapacityKw is number && data.solarCapacityKw > 0 && data.solarCapacityKw <= 10000 &&
+             data.status in ['ACTIVE', 'MAINTENANCE', 'OFFLINE'] &&
+             data.commercialRateMinorPerHour is int && data.commercialRateMinorPerHour >= 0 &&
+             isStr(data.currency, 3, 10) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidIrrigationRequest(data) {
+      return isStr(data.farmerId, 1, 128) &&
+             isStr(data.farmerUid, 0, 128) &&
+             isStr(data.landId, 1, 128) &&
+             isStr(data.cropId, 0, 128) &&
+             isStr(data.tubeWellId, 1, 128) &&
+             data.serviceType in ['FREE_PARTICIPANT', 'COMMERCIAL'] &&
+             data.status in ['REQUESTED', 'SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] &&
+             data.requestedMinutes is int && data.requestedMinutes > 0 && data.requestedMinutes <= 1440 &&
+             data.actualMinutes is int && data.actualMinutes >= 0 && data.actualMinutes <= 1440 &&
+             (!('operatorName' in data) || isStr(data.operatorName, 0, 120)) &&
+             (!('scheduledSlot' in data) || isStr(data.scheduledSlot, 0, 120)) &&
+             data.feeMinor is int && data.feeMinor >= 0 &&
+             (!('notes' in data) || isStr(data.notes, 0, 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCropRecord(data) {
+      return isStr(data.farmerId, 1, 128) &&
+             isStr(data.farmerUid, 0, 128) &&
+             isStr(data.landId, 1, 128) &&
+             isStr(data.seasonName, 2, 80) &&
+             data.seasonType in ['RABI', 'KHARIF', 'CUSTOM'] &&
+             isStr(data.cropName, 2, 80) &&
+             data.cultivatedArea is number && data.cultivatedArea > 0 && data.cultivatedArea <= 100000 &&
+             data.areaUnit in ['ACRE', 'KANAL', 'MARLA'] &&
+             data.status in ['SOWN', 'GROWING', 'HARVESTED', 'CLOSED'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHarvestRecord(data) {
+      return isStr(data.farmerId, 1, 128) &&
+             isStr(data.farmerUid, 0, 128) &&
+             isStr(data.cropId, 1, 128) &&
+             isStr(data.cropName, 2, 80) &&
+             isStr(data.quantityDecimal, 1, 40) &&
+             isStr(data.unit, 1, 20) &&
+             data.verificationStatus in ['PENDING', 'VERIFIED', 'REJECTED'] &&
+             (!('verifiedByUid' in data) || isStr(data.verifiedByUid, 0, 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUshrPolicy(data) {
+      return data.version is int && data.version >= 1 && data.version <= 1000 &&
+             isStr(data.policyName, 2, 120) &&
+             isStr(data.cropName, 2, 80) &&
+             data.irrigationClass in ['NATURAL_RAIN', 'ARTIFICIAL_SOLAR', 'MIXED', 'EXEMPT'] &&
+             data.rateBps is int && data.rateBps >= 0 && data.rateBps <= 10000 &&
+             isStr(data.approvedByMufti, 2, 120) &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUshrAssessment(data) {
+      return isStr(data.farmerId, 1, 128) &&
+             isStr(data.farmerUid, 0, 128) &&
+             isStr(data.harvestId, 1, 128) &&
+             isStr(data.cropName, 2, 80) &&
+             isStr(data.totalProductionDecimal, 1, 40) &&
+             isStr(data.unit, 1, 20) &&
+             isStr(data.policyId, 1, 128) &&
+             data.policyVersion is int && data.policyVersion >= 1 &&
+             data.rateBps is int && data.rateBps >= 0 && data.rateBps <= 10000 &&
+             isStr(data.assessedQuantityDecimal, 1, 40) &&
+             isStr(data.collectedQuantityDecimal, 1, 40) &&
+             data.status in ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'PARTIALLY_COLLECTED', 'SETTLED', 'DISPUTED', 'REVERSED'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReceipt(data) {
+      return isStr(data.receiptNumber, 3, 64) &&
+             data.receiptType in ['PARTICIPATION_AUTH', 'USHR_CASH', 'USHR_PRODUCE', 'COMMERCIAL_IRRIGATION'] &&
+             isStr(data.farmerId, 1, 128) &&
+             isStr(data.farmerUid, 0, 128) &&
+             isStr(data.farmerName, 2, 120) &&
+             data.amountMinor is int && data.amountMinor >= 0 &&
+             isStr(data.currency, 3, 10) &&
+             (!('produceQuantityDecimal' in data) || isStr(data.produceQuantityDecimal, 0, 40)) &&
+             (!('produceUnit' in data) || isStr(data.produceUnit, 0, 20)) &&
+             isStr(data.qrVerificationCode, 8, 256) &&
+             data.status in ['ISSUED', 'REVERSED'] &&
+             isStr(data.issuedByUid, 1, 128) &&
+             isStr(data.idempotencyKey, 8, 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInventoryMovement(data) {
+      return isStr(data.facilityName, 2, 120) &&
+             isStr(data.cropName, 2, 80) &&
+             isStr(data.lotCode, 2, 60) &&
+             isStr(data.grade, 1, 40) &&
+             data.movementType in ['RECEIVE', 'TRANSFER', 'SALE', 'DISTRIBUTION', 'SPOILAGE', 'ADJUSTMENT'] &&
+             isStr(data.quantityDeltaDecimal, 1, 40) &&
+             isStr(data.unit, 1, 20) &&
+             (!('receiptNumber' in data) || isStr(data.receiptNumber, 0, 64)) &&
+             isStr(data.recordedByUid, 1, 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFinancialTransaction(data) {
+      return isStr(data.debitAccount, 2, 80) &&
+             isStr(data.creditAccount, 2, 80) &&
+             data.fundCategory in ['USHR_CASH', 'PRODUCE_SALE', 'COMMERCIAL_IRRIGATION', 'UNRESTRICTED_DONATION', 'MADRASA_EXPENSE', 'TUBEWELL_MAINTENANCE', 'ADMIN_EXPENSE'] &&
+             data.restricted is bool &&
+             data.amountMinor is int && data.amountMinor > 0 &&
+             isStr(data.currency, 3, 10) &&
+             isStr(data.description, 2, 300) &&
+             isStr(data.idempotencyKey, 8, 128) &&
+             isStr(data.recordedByUid, 1, 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnnouncement(data) {
+      return isStr(data.title, 2, 120) &&
+             isStr(data.message, 2, 1000) &&
+             data.priority in ['NORMAL', 'IMPORTANT', 'URGENT'] &&
+             data.active is bool &&
+             isStr(data.createdByUid, 1, 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTrustBrandingSetting(data) {
+      return data.keys().hasAll(['trustName', 'subtitle', 'villageName', 'helplinePhone', 'receiptTagline', 'receiptFooter', 'updatedByUid', 'updatedAt']) &&
+             data.keys().hasOnly(['trustName', 'subtitle', 'villageName', 'helplinePhone', 'receiptTagline', 'receiptFooter', 'updatedByUid', 'updatedAt']) &&
+             isStr(data.trustName, 1, 100) &&
+             isStr(data.subtitle, 0, 200) &&
+             isStr(data.villageName, 0, 120) &&
+             isStr(data.helplinePhone, 0, 40) &&
+             isStr(data.receiptTagline, 0, 240) &&
+             isStr(data.receiptFooter, 0, 300) &&
+             isStr(data.updatedByUid, 1, 128) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidIrrigationRulesSetting(data) {
+      return data.keys().hasAll(['rateBasis', 'defaultCommercialRatePkr', 'defaultCommercialRatePerBighaPkr', 'minHoursPerRequest', 'maxHoursPerRequest', 'operatingHoursText', 'waterRequestsPaused', 'commercialIrrigationEnabled', 'rotationNote', 'updatedByUid', 'updatedAt']) &&
+             data.keys().hasOnly(['rateBasis', 'defaultCommercialRatePkr', 'defaultCommercialRatePerBighaPkr', 'minHoursPerRequest', 'maxHoursPerRequest', 'operatingHoursText', 'waterRequestsPaused', 'commercialIrrigationEnabled', 'rotationNote', 'updatedByUid', 'updatedAt']) &&
+             data.rateBasis in ['PER_HOUR', 'PER_BIGHA'] &&
+             isStr(data.defaultCommercialRatePkr, 1, 20) &&
+             isStr(data.defaultCommercialRatePerBighaPkr, 1, 20) &&
+             data.minHoursPerRequest is number && data.minHoursPerRequest >= 0.25 && data.minHoursPerRequest <= 24 &&
+             data.maxHoursPerRequest is number && data.maxHoursPerRequest >= data.minHoursPerRequest && data.maxHoursPerRequest <= 24 &&
+             isStr(data.operatingHoursText, 1, 100) &&
+             data.waterRequestsPaused is bool &&
+             data.commercialIrrigationEnabled is bool &&
+             isStr(data.rotationNote, 0, 400) &&
+             isStr(data.updatedByUid, 1, 128) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidModuleControlSetting(data) {
+      return data.keys().hasAll(['irrigationEnabled', 'agricultureEnabled', 'ushrEnabled', 'inventoryEnabled', 'financeEnabled', 'receiptsEnabled', 'announcementsEnabled', 'madrasaPreviewEnabled', 'updatedByUid', 'updatedAt']) &&
+             data.keys().hasOnly(['irrigationEnabled', 'agricultureEnabled', 'ushrEnabled', 'inventoryEnabled', 'financeEnabled', 'receiptsEnabled', 'announcementsEnabled', 'madrasaPreviewEnabled', 'updatedByUid', 'updatedAt']) &&
+             data.irrigationEnabled is bool &&
+             data.agricultureEnabled is bool &&
+             data.ushrEnabled is bool &&
+             data.inventoryEnabled is bool &&
+             data.financeEnabled is bool &&
+             data.receiptsEnabled is bool &&
+             data.announcementsEnabled is bool &&
+             data.madrasaPreviewEnabled is bool &&
+             isStr(data.updatedByUid, 1, 128) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'role', 'accountStatus', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'phone', 'role', 'accountStatus', 'preferredLanguage', 'farmerId', 'createdAt', 'updatedAt']) &&
+                       (
+                         (request.auth.uid == userId && incoming().role == 'FARMER' && incoming().accountStatus == 'PENDING') ||
+                         (request.auth.uid == userId && isBootstrappedSuperAdmin() && incoming().role == 'SUPER_ADMIN') ||
+                         isSuperAdmin()
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (request.auth.uid == userId &&
+                          incoming().role == existing().role &&
+                          incoming().accountStatus == existing().accountStatus &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'preferredLanguage', 'updatedAt'])) ||
+                         (isSuperAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'accountStatus', 'preferredLanguage', 'farmerId', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isSuperAdmin() && isValidId(adminUid) && isValidAdminRecord(incoming());
+      allow delete: if isSuperAdmin() && isValidId(adminUid);
+    }
+
+    match /farmers/{farmerId} {
+      allow get: if isSignedIn() && isValidId(farmerId) && (isAdmin() || existing().farmerUid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.farmerUid == request.auth.uid);
+
+      allow create: if isAdmin() &&
+                       isValidId(farmerId) &&
+                       isValidFarmer(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['farmerCode', 'farmerUid', 'fullName', 'fatherName', 'phone', 'village', 'address', 'category', 'status', 'participationStatus', 'verificationStatus', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['farmerCode', 'farmerUid', 'fullName', 'fatherName', 'phone', 'email', 'village', 'address', 'category', 'status', 'participationStatus', 'verificationStatus', 'createdByUid', 'createdAt', 'updatedAt']);
+
+      allow update: if isAdmin() &&
+                       isValidId(farmerId) &&
+                       isValidFarmer(incoming()) &&
+                       incoming().farmerCode == existing().farmerCode &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['farmerUid', 'fullName', 'fatherName', 'phone', 'email', 'village', 'address', 'category', 'status', 'participationStatus', 'verificationStatus', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /land_parcels/{landId} {
+      allow get: if isSignedIn() && isValidId(landId) && (isAdmin() || existing().farmerUid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.farmerUid == request.auth.uid);
+
+      allow create: if isAdmin() &&
+                       isValidId(landId) &&
+                       isValidLandParcel(incoming()) &&
+                       incoming().keys().hasAll(['landCode', 'farmerId', 'farmerUid', 'village', 'description', 'areaValue', 'areaUnit', 'landownerName', 'cultivatorName', 'ownershipType', 'cropOwnershipArrangement', 'verificationStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['landCode', 'farmerId', 'farmerUid', 'village', 'description', 'areaValue', 'areaUnit', 'landownerName', 'cultivatorName', 'ownershipType', 'cropOwnershipArrangement', 'verificationStatus', 'verifiedByUid', 'createdAt', 'updatedAt']);
+
+      allow update: if isAdmin() &&
+                       isValidId(landId) &&
+                       isValidLandParcel(incoming()) &&
+                       incoming().landCode == existing().landCode &&
+                       incoming().farmerId == existing().farmerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['farmerUid', 'village', 'description', 'areaValue', 'areaUnit', 'landownerName', 'cultivatorName', 'ownershipType', 'cropOwnershipArrangement', 'verificationStatus', 'verifiedByUid', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /participation_agreements/{agreementId} {
+      allow get: if isSignedIn() && isValidId(agreementId) && (isAdmin() || existing().farmerUid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.farmerUid == request.auth.uid);
+
+      allow create: if isAdmin() &&
+                       isValidId(agreementId) &&
+                       isValidParticipationAgreement(incoming()) &&
+                       incoming().issuedByUid == request.auth.uid &&
+                       incoming().status == 'ISSUED' &&
+                       incoming().keys().hasAll(['farmerId', 'farmerUid', 'version', 'contentSnapshot', 'status', 'issuedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['farmerId', 'farmerUid', 'version', 'contentSnapshot', 'status', 'issuedByUid', 'acceptedByUid', 'acceptedAt', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(agreementId) &&
+                       isValidParticipationAgreement(incoming()) &&
+                       incoming().farmerId == existing().farmerId &&
+                       incoming().version == existing().version &&
+                       incoming().contentSnapshot == existing().contentSnapshot &&
+                       incoming().issuedByUid == existing().issuedByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       existing().status == 'ISSUED' &&
+                       (
+                         (existing().farmerUid == request.auth.uid &&
+                          incoming().status == 'ACCEPTED' &&
+                          incoming().acceptedByUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedByUid', 'acceptedAt', 'updatedAt'])) ||
+                         (isAdmin() &&
+                          incoming().status in ['ACCEPTED', 'CANCELLED'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedByUid', 'acceptedAt', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+
+    match /tube_wells/{tubeWellId} {
+      allow get: if isSignedIn() && isValidId(tubeWellId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() &&
+                       isValidId(tubeWellId) &&
+                       isValidTubeWell(incoming()) &&
+                       incoming().keys().hasAll(['name', 'village', 'solarCapacityKw', 'status', 'commercialRateMinorPerHour', 'currency', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'village', 'solarCapacityKw', 'status', 'commercialRateMinorPerHour', 'currency', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() &&
+                       isValidId(tubeWellId) &&
+                       isValidTubeWell(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'village', 'solarCapacityKw', 'status', 'commercialRateMinorPerHour', 'currency', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /irrigation_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (isAdmin() || existing().farmerUid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.farmerUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidIrrigationRequest(incoming()) &&
+                       incoming().status == 'REQUESTED' &&
+                       incoming().actualMinutes == 0 &&
+                       (isAdmin() || incoming().farmerUid == request.auth.uid) &&
+                       incoming().keys().hasAll(['farmerId', 'farmerUid', 'landId', 'cropId', 'tubeWellId', 'serviceType', 'status', 'requestedMinutes', 'actualMinutes', 'feeMinor', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['farmerId', 'farmerUid', 'landId', 'cropId', 'tubeWellId', 'serviceType', 'status', 'requestedMinutes', 'actualMinutes', 'operatorName', 'scheduledSlot', 'feeMinor', 'notes', 'createdAt', 'updatedAt']);
+
+      allow update: if isAdmin() &&
+                       isValidId(requestId) &&
+                       isValidIrrigationRequest(incoming()) &&
+                       incoming().farmerId == existing().farmerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['serviceType', 'status', 'requestedMinutes', 'actualMinutes', 'operatorName', 'scheduledSlot', 'feeMinor', 'notes', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /crop_records/{cropId} {
+      allow get: if isSignedIn() && isValidId(cropId) && (isAdmin() || existing().farmerUid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.farmerUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(cropId) && isValidCropRecord(incoming()) &&
+                       incoming().keys().hasAll(['farmerId', 'farmerUid', 'landId', 'seasonName', 'seasonType', 'cropName', 'cultivatedArea', 'areaUnit', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['farmerId', 'farmerUid', 'landId', 'seasonName', 'seasonType', 'cropName', 'cultivatedArea', 'areaUnit', 'status', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(cropId) && isValidCropRecord(incoming()) &&
+                       incoming().farmerId == existing().farmerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['farmerUid', 'landId', 'seasonName', 'seasonType', 'cropName', 'cultivatedArea', 'areaUnit', 'status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /harvest_records/{harvestId} {
+      allow get: if isSignedIn() && isValidId(harvestId) && (isAdmin() || existing().farmerUid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.farmerUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(harvestId) && isValidHarvestRecord(incoming()) &&
+                       incoming().keys().hasAll(['farmerId', 'farmerUid', 'cropId', 'cropName', 'quantityDecimal', 'unit', 'verificationStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['farmerId', 'farmerUid', 'cropId', 'cropName', 'quantityDecimal', 'unit', 'verificationStatus', 'verifiedByUid', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(harvestId) && isValidHarvestRecord(incoming()) &&
+                       incoming().farmerId == existing().farmerId &&
+                       incoming().cropId == existing().cropId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['quantityDecimal', 'unit', 'verificationStatus', 'verifiedByUid', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /ushr_policies/{policyId} {
+      allow get: if isSignedIn() && isValidId(policyId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(policyId) && isValidUshrPolicy(incoming()) &&
+                       incoming().keys().hasAll(['version', 'policyName', 'cropName', 'irrigationClass', 'rateBps', 'approvedByMufti', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['version', 'policyName', 'cropName', 'irrigationClass', 'rateBps', 'approvedByMufti', 'active', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(policyId) && isValidUshrPolicy(incoming()) &&
+                       incoming().version == existing().version &&
+                       incoming().rateBps == existing().rateBps &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /ushr_assessments/{assessmentId} {
+      allow get: if isSignedIn() && isValidId(assessmentId) && (isAdmin() || existing().farmerUid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.farmerUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(assessmentId) && isValidUshrAssessment(incoming()) &&
+                       incoming().keys().hasAll(['farmerId', 'farmerUid', 'harvestId', 'cropName', 'totalProductionDecimal', 'unit', 'policyId', 'policyVersion', 'rateBps', 'assessedQuantityDecimal', 'collectedQuantityDecimal', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['farmerId', 'farmerUid', 'harvestId', 'cropName', 'totalProductionDecimal', 'unit', 'policyId', 'policyVersion', 'rateBps', 'assessedQuantityDecimal', 'collectedQuantityDecimal', 'status', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(assessmentId) && isValidUshrAssessment(incoming()) &&
+                       incoming().farmerId == existing().farmerId &&
+                       incoming().harvestId == existing().harvestId &&
+                       incoming().policyId == existing().policyId &&
+                       incoming().policyVersion == existing().policyVersion &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['collectedQuantityDecimal', 'status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /receipts/{receiptId} {
+      allow get: if isSignedIn() && isValidId(receiptId) && (isAdmin() || existing().farmerUid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.farmerUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(receiptId) && isValidReceipt(incoming()) &&
+                       incoming().status == 'ISSUED' &&
+                       incoming().issuedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['receiptNumber', 'receiptType', 'farmerId', 'farmerUid', 'farmerName', 'amountMinor', 'currency', 'qrVerificationCode', 'status', 'issuedByUid', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['receiptNumber', 'receiptType', 'farmerId', 'farmerUid', 'farmerName', 'amountMinor', 'currency', 'produceQuantityDecimal', 'produceUnit', 'qrVerificationCode', 'status', 'issuedByUid', 'idempotencyKey', 'createdAt', 'updatedAt']);
+      // Receipts cannot be silently edited; only status reversal is allowed by Admin
+      allow update: if isAdmin() && isValidId(receiptId) && isValidReceipt(incoming()) &&
+                       existing().status == 'ISSUED' &&
+                       incoming().status == 'REVERSED' &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /inventory_movements/{movementId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(movementId) && isValidInventoryMovement(incoming()) &&
+                       incoming().recordedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['facilityName', 'cropName', 'lotCode', 'grade', 'movementType', 'quantityDeltaDecimal', 'unit', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['facilityName', 'cropName', 'lotCode', 'grade', 'movementType', 'quantityDeltaDecimal', 'unit', 'receiptNumber', 'recordedByUid', 'createdAt', 'updatedAt']);
+      // Movements are strictly append-only; never overwrite balances or movements
+      allow update, delete: if false;
+    }
+
+    match /financial_transactions/{entryId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(entryId) && isValidFinancialTransaction(incoming()) &&
+                       incoming().recordedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['debitAccount', 'creditAccount', 'fundCategory', 'restricted', 'amountMinor', 'currency', 'description', 'idempotencyKey', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['debitAccount', 'creditAccount', 'fundCategory', 'restricted', 'amountMinor', 'currency', 'description', 'idempotencyKey', 'recordedByUid', 'createdAt', 'updatedAt']);
+      // Double-entry ledger records are strictly immutable
+      allow update, delete: if false;
+    }
+
+    match /announcements/{announcementId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSuperAdmin() &&
+                       isValidId(announcementId) &&
+                       isValidAnnouncement(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['title', 'message', 'priority', 'active', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'message', 'priority', 'active', 'createdByUid', 'createdAt', 'updatedAt']);
+      allow update: if isSuperAdmin() &&
+                       isValidId(announcementId) &&
+                       isValidAnnouncement(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'priority', 'active', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(announcementId);
+    }
+
+    match /app_settings/{settingId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isSuperAdmin() &&
+                               incoming().updatedByUid == request.auth.uid &&
+                               (
+                                 (settingId == 'trust_branding' && isValidTrustBrandingSetting(incoming())) ||
+                                 (settingId == 'irrigation_rules' && isValidIrrigationRulesSetting(incoming())) ||
+                                 (settingId == 'module_control' && isValidModuleControlSetting(incoming()))
+                               );
+      allow delete: if false;
+    }
+  }
+}

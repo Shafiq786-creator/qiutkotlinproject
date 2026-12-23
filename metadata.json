@@ -1,0 +1,6 @@
+{
+  "name": "QIUT",
+  "description": "Agricultural Welfare & Islamic Education Management System for solar tube-well irrigation, Ushr, inventory, and farm finance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
